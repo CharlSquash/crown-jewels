@@ -5,11 +5,11 @@
  * leaderboards, player profiles, themes, and TV ergonomics.
  */
 
-import { THEMES, getThemeById, applyThemeToDOM } from './themes.js';
-import { SoundEngine } from './audio.js';
-import { StorageManager } from './storage.js';
-import { GameEngine, GRID_SIZE, createGem } from './engine.js';
-import { GameRenderer, GEM_STYLES } from './renderer.js';
+import { THEMES, getThemeById, applyThemeToDOM } from './themes.js?v=2';
+import { SoundEngine } from './audio.js?v=2';
+import { StorageManager } from './storage.js?v=2';
+import { GameEngine, GRID_SIZE, createGem } from './engine.js?v=2';
+import { GameRenderer, GEM_STYLES } from './renderer.js?v=2';
 
 const MODE_LABELS = {
   classic: 'Classic',

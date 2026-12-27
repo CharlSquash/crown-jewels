@@ -8,7 +8,7 @@
  *  - Particles, shockwaves, electric laser beams, lightning arcs, floating popups, chain links
  */
 
-import { GRID_SIZE } from './engine.js';
+import { GRID_SIZE } from './engine.js?v=2';
 
 // Polyfill roundRect for older Samsung Smart TV (Tizen) browsers
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
