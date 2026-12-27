@@ -29,7 +29,7 @@ const DEFAULT_DATA = {
     themeId: 'le-morne-sunset',
     sfxEnabled: true,
     musicEnabled: true,
-    voiceEnabled: false,
+    voiceEnabled: true,
     hintDelaySec: 4.5,
   },
 };
