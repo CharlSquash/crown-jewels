@@ -3,231 +3,222 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#1b0b24" />
-  <title>Crown Jewels — Deluxe Match &amp; Chain</title>
+  <meta name="theme-color" content="#0f232c" />
+  <title>Crown Jewels</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Full-viewport living theme background -->
-  <canvas id="bgCanvas" aria-hidden="true"></canvas>
-  <div class="vignette" aria-hidden="true"></div>
+  <!-- Full-bleed Mauritius island painting backdrop -->
+  <div class="island-backdrop" aria-hidden="true">
+    <img id="bgImage" class="bg-photo" src="assets/bg-lemorne.jpg" alt="" />
+    <div class="bg-scrim"></div>
+    <canvas id="bgCanvas"></canvas>
+  </div>
 
-  <!-- Main Game Layout (16:9 TV-first, zero scrolling) -->
-  <div id="gameScreen" class="game-layout hidden">
-    <!-- Left Rail: Player, Score, Level / Timer, Combo -->
-    <aside class="side-panel left-panel">
-      <div class="brand-mini" id="btnHome" title="Back to Menu">
-        <span class="crown-icon">👑</span>
-        <span class="brand-mini-text">Crown Jewels</span>
+  <!-- Home / Title Takeover (bleeds edge-to-edge over the island painting) -->
+  <section id="menuOverlay" class="menu-takeover">
+    <header class="top-bar">
+      <div class="brand-wordmark">Crown Jewels</div>
+
+      <div class="top-bar-right">
+        <div class="theme-picker" role="radiogroup" aria-label="Island background" id="menuThemeSwatches"></div>
+        <button id="btnFullscreen" class="nav-action" type="button">Full screen</button>
+      </div>
+    </header>
+
+    <div class="hero-stage">
+      <h1 class="hero-title">Crown Jewels</h1>
+      <p class="hero-copy">Swap or chain faceted gems across the calm lagoons of Mauritius.</p>
+
+      <!-- Connected segmented mode picker (non-button selection control) -->
+      <div class="mode-segment" role="radiogroup" aria-label="Game mode" id="modeSegment">
+        <label class="seg-option">
+          <input type="radio" name="gameMode" value="classic" checked />
+          <span>Classic</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="gameMode" value="blitz" />
+          <span>Blitz 2m</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="gameMode" value="chain" />
+          <span>Chain</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="gameMode" value="zen" />
+          <span>Zen</span>
+        </label>
       </div>
 
-      <button class="player-pill" id="btnSwitchPlayer" title="Switch Player">
-        <span class="player-avatar" id="hudPlayerIcon">👑</span>
-        <span class="player-info">
-          <span class="player-label">PLAYING AS</span>
-          <span class="player-name" id="hudPlayerName">Mom</span>
+      <p class="mode-summary" id="menuModeSummary">Level up, trigger power-up combos, and claim the top score.</p>
+
+      <div class="hero-cta-row">
+        <button id="btnPlayMode" class="btn-primary" type="button">Play Classic</button>
+        <button id="btnContinue" class="nav-link hidden" type="button">Continue saved game</button>
+      </div>
+
+      <!-- Subtle inline player selector -->
+      <div class="player-strip" id="menuPlayerRow"></div>
+    </div>
+  </section>
+
+  <!-- Active Game Workspace (3-column TV-safe layout floating over the island) -->
+  <div id="gameScreen" class="game-layout hidden">
+    <!-- Left Rail -->
+    <aside class="side-rail left-rail">
+      <button class="rail-brand" id="btnHome" type="button" title="Return to menu">
+        Crown Jewels
+      </button>
+
+      <button class="player-switch" id="btnSwitchPlayer" type="button" title="Switch active player">
+        <span class="monogram" id="hudPlayerInitial">M</span>
+        <span class="player-meta">
+          <span class="meta-muted">Playing as</span>
+          <span class="meta-strong" id="hudPlayerName">Mom</span>
         </span>
       </button>
 
-      <div class="stat-card score-card">
-        <div class="stat-label" id="hudModeBadge">CLASSIC</div>
-        <div class="stat-value score-value" id="hudScore">0</div>
-        <div class="best-line">
-          <span>Best</span>
-          <strong id="hudBest">0</strong>
+      <div class="metric-block">
+        <div class="meta-muted" id="hudModeBadge">Classic</div>
+        <div class="metric-score" id="hudScore">0</div>
+        <div class="divider-line"></div>
+        <div class="metric-row">
+          <span class="meta-muted">Top score</span>
+          <span class="metric-num" id="hudBest">0</span>
         </div>
       </div>
 
-      <div class="stat-card progress-card">
-        <div class="progress-header">
-          <span class="stat-label" id="hudProgressLabel">LEVEL 1</span>
-          <span class="progress-sub" id="hudProgressSub">0 / 1,200</span>
+      <div class="metric-block">
+        <div class="metric-row">
+          <span class="meta-strong" id="hudProgressLabel">Level 1</span>
+          <span class="meta-muted tabular" id="hudProgressSub">0 / 1,200</span>
         </div>
-        <div class="bar-track">
-          <div class="bar-fill" id="hudProgressBar"></div>
+        <div class="progress-track">
+          <div class="progress-fill" id="hudProgressBar"></div>
         </div>
+        <div class="metric-row combo-line" id="comboCard">
+          <span class="meta-muted">Combo</span>
+          <span class="metric-combo" id="hudCombo">x1</span>
+        </div>
+        <div class="meta-muted" id="hudComboSub">Best combo: x1</div>
       </div>
 
-      <div class="stat-card combo-card" id="comboCard">
-        <div class="combo-row">
-          <span class="stat-label">COMBO</span>
-          <span class="combo-value" id="hudCombo">x1</span>
-        </div>
-        <div class="combo-sub" id="hudComboSub">Best Chain: —</div>
-      </div>
-
-      <div class="mini-actions">
-        <button class="btn-secondary big-touch" id="btnHint">
-          <span>✨</span> Hint
+      <div class="rail-actions">
+        <button class="quiet-btn" id="btnHint" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z"/>
+          </svg>
+          Hint
         </button>
-        <button class="btn-secondary big-touch" id="btnShuffle">
-          <span>🔀</span> Shuffle
+        <button class="quiet-btn" id="btnShuffle" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+          </svg>
+          Shuffle
         </button>
       </div>
     </aside>
 
-    <!-- Center: Gleaming 8x8 Gem Board -->
+    <!-- Center Board Stage -->
     <main class="board-stage">
       <div class="board-wrap" id="boardWrap">
-        <canvas id="gameCanvas" aria-label="Crown Jewels Game Board"></canvas>
-
-        <!-- Celebratory Banner Callout -->
+        <canvas id="gameCanvas" aria-label="Crown Jewels game board"></canvas>
         <div id="calloutBanner" class="callout-banner" aria-live="polite"></div>
-
-        <!-- Subtle Mode Toast -->
         <div id="toastBanner" class="toast-banner" aria-live="polite"></div>
       </div>
 
-      <!-- Optional Chain Action Bar (only visible in Chain mode when linking) -->
       <div class="chain-bar hidden" id="chainBar">
-        <span id="chainPreviewText">Drag or click 3+ matching gems</span>
-        <button class="btn-gold hidden" id="btnPopChain">Pop Chain!</button>
-        <button class="btn-secondary hidden" id="btnClearChain">Clear</button>
+        <span id="chainPreviewText">Link three or more matching gems in any direction</span>
+        <button class="btn-primary compact hidden" id="btnPopChain" type="button">Pop chain</button>
+        <button class="quiet-btn compact hidden" id="btnClearChain" type="button">Clear</button>
       </div>
     </main>
 
-    <!-- Right Rail: Live Leaderboard & Quick TV Controls -->
-    <aside class="side-panel right-panel">
-      <div class="panel-card leaderboard-card">
-        <div class="lb-header">
-          <span class="lb-title">🏆 Top Scores</span>
-          <span class="lb-mode" id="lbModeLabel">Classic</span>
+    <!-- Right Rail -->
+    <aside class="side-rail right-rail">
+      <div class="metric-block lb-block">
+        <div class="metric-row lb-head">
+          <span class="rail-heading">Top scores</span>
+          <span class="meta-muted" id="lbModeLabel">Classic</span>
         </div>
         <ol class="lb-list" id="hudLeaderboard"></ol>
       </div>
 
-      <div class="panel-card controls-card">
-        <div class="stat-label">THEME</div>
-        <div class="theme-swatches" id="hudThemeSwatches"></div>
+      <div class="metric-block">
+        <div class="rail-heading">Island view</div>
+        <div class="theme-picker rail-themes" id="hudThemeSwatches"></div>
 
-        <div class="stat-label audio-label">AUDIO &amp; HELP</div>
-        <div class="toggle-grid">
-          <button class="toggle-btn active" id="btnToggleSfx" title="Sound Effects">
-            <span>🔔</span> Sound
+        <div class="divider-line"></div>
+
+        <div class="audio-list">
+          <button class="audio-toggle active" id="btnToggleSfx" type="button">
+            <span>Sound effects</span>
+            <span class="switch-dot" aria-hidden="true"></span>
           </button>
-          <button class="toggle-btn active" id="btnToggleMusic" title="Relaxing Music">
-            <span>🎵</span> Music
+          <button class="audio-toggle active" id="btnToggleMusic" type="button">
+            <span>Island music</span>
+            <span class="switch-dot" aria-hidden="true"></span>
           </button>
-          <button class="toggle-btn active" id="btnToggleVoice" title="Voice Announcer">
-            <span>🗣️</span> Voice
-          </button>
-          <button class="toggle-btn" id="btnMenu" title="Main Menu">
-            <span>🏠</span> Menu
+          <button class="audio-toggle" id="btnToggleVoice" type="button">
+            <span>Voice announcer</span>
+            <span class="switch-dot" aria-hidden="true"></span>
           </button>
         </div>
+
+        <div class="divider-line"></div>
+        <button class="quiet-btn full" id="btnMenu" type="button">Back to menu</button>
       </div>
 
-      <div class="power-legend">
-        <div class="legend-item"><span class="lg-dot lg-flame"></span>4-match: 3×3 Blast</div>
-        <div class="legend-item"><span class="lg-dot lg-star"></span>L/T-match: Row &amp; Col</div>
-        <div class="legend-item"><span class="lg-dot lg-prism"></span>5-match: Color Clear</div>
+      <div class="legend-text">
+        <span>4 match makes Flame</span>
+        <span>L or T makes Star</span>
+        <span>5 match makes Prism</span>
       </div>
     </aside>
   </div>
 
-  <!-- Home / Title Overlay -->
-  <div id="menuOverlay" class="overlay">
-    <div class="menu-shell">
-      <div class="menu-header">
-        <div class="title-crest">👑</div>
-        <h1 class="game-title">Crown Jewels</h1>
-        <p class="game-subtitle">A luxurious match &amp; chain adventure built for the big screen</p>
-      </div>
+  <!-- Game Over Dialog -->
+  <div id="gameOverOverlay" class="modal-backdrop hidden">
+    <div class="dialog-sheet">
+      <h2 class="dialog-title" id="goTitle">Game over</h2>
+      <p class="dialog-sub" id="goSubtitle">No more moves left on the board.</p>
+      <p class="record-line hidden" id="goRecordBadge">New top score on this TV</p>
 
-      <!-- Player Picker -->
-      <div class="menu-section">
-        <div class="section-label">Who is playing?</div>
-        <div class="player-row" id="menuPlayerRow"></div>
-      </div>
+      <div class="dialog-score" id="goScore">0</div>
 
-      <!-- Game Mode Cards -->
-      <div class="menu-section">
-        <div class="section-label">Choose a mode</div>
-        <div class="mode-grid">
-          <button class="mode-card" data-mode="classic">
-            <div class="mode-icon">💎</div>
-            <div class="mode-name">Classic</div>
-            <div class="mode-desc">Level up, chase massive combos &amp; beat the high score.</div>
-            <div class="mode-best" id="menuBestClassic">Best: —</div>
-          </button>
-
-          <button class="mode-card" data-mode="blitz">
-            <div class="mode-icon">⚡</div>
-            <div class="mode-name">Blitz 2m</div>
-            <div class="mode-desc">Fast 2-minute rush with +5s gems &amp; an explosive finale!</div>
-            <div class="mode-best" id="menuBestBlitz">Best: —</div>
-          </button>
-
-          <button class="mode-card" data-mode="chain">
-            <div class="mode-icon">🔗</div>
-            <div class="mode-name">Chain</div>
-            <div class="mode-desc">Link matching gems in any direction to forge power-ups!</div>
-            <div class="mode-best" id="menuBestChain">Best: —</div>
-          </button>
-
-          <button class="mode-card" data-mode="zen">
-            <div class="mode-icon">🌿</div>
-            <div class="mode-name">Zen</div>
-            <div class="mode-desc">Relaxing endless play with auto-shuffle &amp; zero pressure.</div>
-            <div class="mode-best" id="menuBestZen">Best: —</div>
-          </button>
+      <div class="dialog-metrics">
+        <div>
+          <span class="meta-muted" id="goLevelLabel">Level</span>
+          <strong class="metric-num" id="goLevel">1</strong>
+        </div>
+        <div>
+          <span class="meta-muted">Best combo</span>
+          <strong class="metric-num" id="goBestCombo">x1</strong>
+        </div>
+        <div>
+          <span class="meta-muted">Gems cleared</span>
+          <strong class="metric-num" id="goGems">0</strong>
         </div>
       </div>
 
-      <!-- Footer: Continue + Theme Picker + Fullscreen -->
-      <div class="menu-footer">
-        <button id="btnContinue" class="btn-gold big-cta hidden">Continue Saved Game</button>
-        <div class="menu-theme-picker">
-          <span class="section-label inline">Theme:</span>
-          <div class="theme-swatches" id="menuThemeSwatches"></div>
-        </div>
-        <button id="btnFullscreen" class="btn-secondary">⛶ Full Screen</button>
+      <div class="dialog-actions">
+        <button id="btnPlayAgain" class="btn-primary" type="button">Play again</button>
+        <button id="btnGoMenu" class="quiet-btn" type="button">Main menu</button>
       </div>
     </div>
   </div>
 
-  <!-- Game Over Modal -->
-  <div id="gameOverOverlay" class="overlay hidden">
-    <div class="modal-card">
-      <div class="record-badge hidden" id="goRecordBadge">🏆 NEW HIGH SCORE!</div>
-      <h2 class="modal-title" id="goTitle">Game Over</h2>
-      <p class="modal-subtitle" id="goSubtitle">No more moves left!</p>
-
-      <div class="go-score-wrap">
-        <div class="stat-label">FINAL SCORE</div>
-        <div class="go-score" id="goScore">0</div>
-      </div>
-
-      <div class="go-stats-row">
-        <div class="go-stat">
-          <span class="go-stat-num" id="goLevel">1</span>
-          <span class="go-stat-lbl">Level</span>
-        </div>
-        <div class="go-stat">
-          <span class="go-stat-num" id="goBestCombo">x1</span>
-          <span class="go-stat-lbl">Best Combo</span>
-        </div>
-        <div class="go-stat">
-          <span class="go-stat-num" id="goGems">0</span>
-          <span class="go-stat-lbl">Gems</span>
-        </div>
-      </div>
-
-      <div class="modal-actions">
-        <button id="btnPlayAgain" class="btn-gold big-cta">Play Again</button>
-        <button id="btnGoMenu" class="btn-secondary big-cta">Main Menu</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Rename / Add Player Modal -->
-  <div id="playerModal" class="overlay hidden">
-    <div class="modal-card small-modal">
-      <h3 class="modal-title" id="playerModalTitle">Edit Player</h3>
-      <input type="text" id="playerNameInput" class="text-input" maxlength="14" placeholder="Enter name..." />
-      <div class="modal-actions">
-        <button id="btnSavePlayerName" class="btn-gold">Save</button>
-        <button id="btnCancelPlayerModal" class="btn-secondary">Cancel</button>
+  <!-- Rename / Add Player Dialog -->
+  <div id="playerModal" class="modal-backdrop hidden">
+    <div class="dialog-sheet narrow">
+      <h2 class="dialog-title small" id="playerModalTitle">Rename player</h2>
+      <input type="text" id="playerNameInput" class="name-input" maxlength="14" placeholder="Enter name" />
+      <div class="dialog-actions">
+        <button id="btnSavePlayerName" class="btn-primary" type="button">Save</button>
+        <button id="btnCancelPlayerModal" class="quiet-btn" type="button">Cancel</button>
       </div>
     </div>
   </div>

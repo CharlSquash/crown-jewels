@@ -11,8 +11,8 @@ const STORAGE_KEY = 'crown_jewels_v1';
 const DEFAULT_DATA = {
   activePlayerId: 'mom',
   players: [
-    { id: 'mom', name: 'Mom', color: '#f28bb2', icon: '👑' },
-    { id: 'dad', name: 'Dad', color: '#6fc3ff', icon: '💎' },
+    { id: 'mom', name: 'Mom', color: '#e88ba8', initial: 'M' },
+    { id: 'dad', name: 'Dad', color: '#6ec4e8', initial: 'D' },
   ],
   leaderboards: {
     classic: [],
@@ -26,10 +26,10 @@ const DEFAULT_DATA = {
     chain: null,
   },
   settings: {
-    themeId: 'royal-velvet',
+    themeId: 'le-morne-sunset',
     sfxEnabled: true,
     musicEnabled: true,
-    voiceEnabled: true,
+    voiceEnabled: false,
     hintDelaySec: 4.5,
   },
 };
@@ -122,11 +122,10 @@ export class StorageManager {
   addPlayer(name) {
     const trimmed = (name || '').trim().slice(0, 14);
     if (!trimmed) return null;
-    const palette = ['#ffd166', '#7ce7a7', '#c59bff', '#ff9b70', '#7fd8ff', '#ff85b3'];
-    const icons = ['⭐', '🌟', '🏆', '✨', '🍀', '🔥'];
+    const palette = ['#f0b95b', '#6ee6d7', '#e88ba8', '#8cb8ff', '#a8e070', '#f5a076'];
     const idx = this.data.players.length % palette.length;
     const id = 'p_' + Date.now().toString(36);
-    const player = { id, name: trimmed, color: palette[idx], icon: icons[idx] };
+    const player = { id, name: trimmed, color: palette[idx], initial: trimmed[0].toUpperCase() };
     this.data.players.push(player);
     this.data.activePlayerId = id;
     this._save();

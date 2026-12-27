@@ -18,6 +18,13 @@ const MODE_LABELS = {
   zen: 'Zen',
 };
 
+const MODE_DESCRIPTIONS = {
+  classic: 'Level up, trigger power-up combos, and claim the top score.',
+  blitz: 'Two-minute rush with +5s bonus gems and an explosive finale.',
+  chain: 'Link three or more matching gems in any direction to forge power-ups.',
+  zen: 'Relaxing endless play with automatic shuffles and zero timer.',
+};
+
 const CALLOUTS = [
   null,
   null,
@@ -44,9 +51,13 @@ class CrownJewelsApp {
     this.sound.configure(settings);
 
     this.bgCanvas = document.getElementById('bgCanvas');
+    this.bgImage = document.getElementById('bgImage');
+    if (this.bgImage && this.theme.image) this.bgImage.src = this.theme.image;
     this.gameCanvas = document.getElementById('gameCanvas');
     this.boardWrap = document.getElementById('boardWrap');
     this.renderer = new GameRenderer(this.gameCanvas, this.theme);
+
+    this.selectedMenuMode = 'classic';
 
     // Input state
     this.hoverCell = null;
@@ -76,7 +87,7 @@ class CrownJewelsApp {
     this.elGameOverOverlay = document.getElementById('gameOverOverlay');
     this.elPlayerModal = document.getElementById('playerModal');
 
-    this.elHudPlayerIcon = document.getElementById('hudPlayerIcon');
+    this.elHudPlayerInitial = document.getElementById('hudPlayerInitial');
     this.elHudPlayerName = document.getElementById('hudPlayerName');
     this.elHudModeBadge = document.getElementById('hudModeBadge');
     this.elHudScore = document.getElementById('hudScore');
@@ -98,6 +109,8 @@ class CrownJewelsApp {
     this.elBtnClearChain = document.getElementById('btnClearChain');
 
     this.elBtnContinue = document.getElementById('btnContinue');
+    this.elBtnPlayMode = document.getElementById('btnPlayMode');
+    this.elMenuModeSummary = document.getElementById('menuModeSummary');
     this.elMenuPlayerRow = document.getElementById('menuPlayerRow');
   }
 
@@ -111,13 +124,21 @@ class CrownJewelsApp {
     };
     window.addEventListener('pointerdown', unlockOnce);
 
-    // Mode buttons on menu
-    document.querySelectorAll('.mode-card').forEach((card) => {
-      card.addEventListener('click', () => {
+    // Connected segmented mode picker on home screen
+    document.querySelectorAll('input[name="gameMode"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
         this.sound.unlock();
         this.sound.playSelect();
-        this.startNewGame(card.dataset.mode);
+        this.selectedMenuMode = radio.value;
+        this._syncModeSummary();
       });
+    });
+
+    this.elBtnPlayMode.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playSelect();
+      this.startNewGame(this.selectedMenuMode);
     });
 
     this.elBtnContinue.addEventListener('click', () => {
@@ -244,24 +265,35 @@ class CrownJewelsApp {
       document.getElementById('hudThemeSwatches'),
     ];
     containers.forEach((container) => {
+      if (!container) return;
       container.innerHTML = '';
       THEMES.forEach((t) => {
         const btn = document.createElement('button');
-        btn.className = 'swatch-btn' + (t.id === this.theme.id ? ' active' : '');
-        btn.title = t.name;
-        btn.style.background = `linear-gradient(135deg, ${t.swatch[0]} 0%, ${t.swatch[1]} 52%, ${t.swatch[2]} 100%)`;
+        btn.type = 'button';
+        btn.className = 'theme-pill' + (t.id === this.theme.id ? ' active' : '');
+        btn.title = t.subtitle || t.name;
+        btn.innerHTML = `<span class="swatch-dot" style="background: linear-gradient(135deg, ${t.swatch[0]} 0%, ${t.swatch[1]} 55%, ${t.swatch[2]} 100%)"></span><span class="pill-name">${this._escape(t.name)}</span>`;
         btn.addEventListener('click', () => {
           this.sound.unlock();
           this.sound.playSelect();
           this.theme = t;
           applyThemeToDOM(t);
           this.renderer.setTheme(t);
+          if (this.bgImage && t.image) this.bgImage.src = t.image;
           this.storage.updateSettings({ themeId: t.id });
           this._renderThemeSwatches();
         });
         container.appendChild(btn);
       });
     });
+  }
+
+  _syncModeSummary() {
+    const mode = this.selectedMenuMode || 'classic';
+    const top = this.storage.getTopScore(mode);
+    const bestText = top > 0 ? ` Top score: ${top.toLocaleString()}.` : '';
+    this.elMenuModeSummary.textContent = MODE_DESCRIPTIONS[mode] + bestText;
+    this.elBtnPlayMode.textContent = `Play ${MODE_LABELS[mode]}`;
   }
 
   _toggleSetting(key) {
@@ -281,17 +313,17 @@ class CrownJewelsApp {
   }
 
   _refreshMenu() {
-    // Player chips
     const players = this.storage.getPlayers();
     const active = this.storage.getActivePlayer();
     this.elMenuPlayerRow.innerHTML = '';
 
     players.forEach((p) => {
+      const initial = p.initial || (p.name ? p.name[0].toUpperCase() : '?');
       const chip = document.createElement('div');
       chip.className = 'player-chip' + (p.id === active.id ? ' active' : '');
-      chip.innerHTML = `<span>${p.icon}</span><span>${this._escape(p.name)}</span><span class="edit-icon" title="Rename">✏️</span>`;
+      chip.innerHTML = `<span class="chip-monogram" style="background:${p.color || '#f0b95b'}">${this._escape(initial)}</span><span>${this._escape(p.name)}</span><span class="chip-edit" title="Rename player"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>`;
       chip.addEventListener('click', (e) => {
-        if (e.target.classList.contains('edit-icon')) {
+        if (e.target.closest('.chip-edit')) {
           this._openPlayerModal(p.id, p.name);
         } else {
           this.sound.unlock();
@@ -304,20 +336,14 @@ class CrownJewelsApp {
     });
 
     const addBtn = document.createElement('button');
-    addBtn.className = 'player-chip';
-    addBtn.innerHTML = `<span>＋</span><span>Add Player</span>`;
+    addBtn.type = 'button';
+    addBtn.className = 'player-chip add-only';
+    addBtn.textContent = '+ Add player';
     addBtn.addEventListener('click', () => this._openPlayerModal(null, ''));
     this.elMenuPlayerRow.appendChild(addBtn);
 
-    // Best scores per mode
-    ['classic', 'blitz', 'chain', 'zen'].forEach((m) => {
-      const top = this.storage.getTopScore(m);
-      const id = 'menuBest' + m.charAt(0).toUpperCase() + m.slice(1);
-      const el = document.getElementById(id);
-      if (el) el.textContent = top > 0 ? `Best: ${top.toLocaleString()}` : 'Best: —';
-    });
+    this._syncModeSummary();
 
-    // Show Continue button if any save exists
     const hasSave =
       this.storage.loadGame('classic') ||
       this.storage.loadGame('zen') ||
@@ -409,7 +435,9 @@ class CrownJewelsApp {
 
   _updateHUD() {
     const player = this.storage.getActivePlayer();
-    this.elHudPlayerIcon.textContent = player.icon;
+    const initial = player.initial || (player.name ? player.name[0].toUpperCase() : '?');
+    this.elHudPlayerInitial.textContent = initial;
+    this.elHudPlayerInitial.style.background = player.color || 'var(--accent)';
     this.elHudPlayerName.textContent = player.name;
     this.elHudModeBadge.textContent = MODE_LABELS[this.engine.mode] || this.engine.mode;
     this.elHudScore.textContent = Math.round(this.engine.score).toLocaleString();
@@ -421,13 +449,13 @@ class CrownJewelsApp {
       const secs = Math.max(0, Math.ceil(this.engine.timeLeft));
       const m = Math.floor(secs / 60);
       const s = secs % 60;
-      this.elHudProgressLabel.textContent = 'TIME LEFT';
+      this.elHudProgressLabel.textContent = 'Time left';
       this.elHudProgressSub.textContent = `${m}:${s.toString().padStart(2, '0')}`;
       const pct = Math.min(100, (this.engine.timeLeft / 120) * 100);
       this.elHudProgressBar.style.width = `${pct}%`;
       this.elHudProgressBar.classList.toggle('danger', secs <= 15);
     } else {
-      this.elHudProgressLabel.textContent = `LEVEL ${this.engine.level}`;
+      this.elHudProgressLabel.textContent = `Level ${this.engine.level}`;
       this.elHudProgressSub.textContent = `${Math.round(this.engine.levelProgress).toLocaleString()} / ${this.engine.levelTarget.toLocaleString()}`;
       const pct = Math.min(100, (this.engine.levelProgress / this.engine.levelTarget) * 100);
       this.elHudProgressBar.style.width = `${pct}%`;
@@ -439,22 +467,21 @@ class CrownJewelsApp {
     this.elComboCard.classList.toggle('hot', displayCombo >= 3);
     this.elHudComboSub.textContent =
       this.engine.mode === 'chain'
-        ? `Best Chain: ${this.engine.bestChain || '—'}`
-        : `Best Combo: x${this.engine.bestCombo}`;
+        ? `Best chain: ${this.engine.bestChain || 0}`
+        : `Best combo: x${this.engine.bestCombo}`;
 
-    // Render Right-Rail Leaderboard
     this.elLbModeLabel.textContent = MODE_LABELS[this.engine.mode];
     const list = this.storage.getLeaderboard(this.engine.mode);
     if (list.length === 0) {
-      this.elHudLeaderboard.innerHTML = `<li class="lb-empty">No scores yet.<br/>Claim the crown! 👑</li>`;
+      this.elHudLeaderboard.innerHTML = `<li class="lb-empty">No scores yet. Play a round to claim the top spot.</li>`;
     } else {
       this.elHudLeaderboard.innerHTML = list
         .slice(0, 6)
         .map(
           (item, i) => `
           <li class="lb-item ${i === 0 ? 'top-one' : ''}">
-            <span class="lb-rank">${i === 0 ? '👑' : i + 1}</span>
-            <span class="lb-name">${item.playerIcon || ''} ${this._escape(item.playerName)}</span>
+            <span class="lb-rank">${i + 1}</span>
+            <span class="lb-name">${this._escape(item.playerName)}</span>
             <span class="lb-score">${Number(item.score).toLocaleString()}</span>
           </li>`
         )
@@ -1081,7 +1108,7 @@ class CrownJewelsApp {
         this._triggerGameOver('No more moves left!');
         return;
       } else {
-        this._showToast('No moves — Shuffling!');
+        this._showToast('No moves, shuffling board');
         await sleep(320);
         this.engine.shuffleBoard();
         this.sound.playSwap();
@@ -1131,13 +1158,13 @@ class CrownJewelsApp {
     }
 
     document.getElementById('goRecordBadge').classList.toggle('hidden', !result.isNewRecord);
-    document.getElementById('goTitle').textContent = result.isNewRecord ? 'Crown Claimed!' : 'Game Over';
+    document.getElementById('goTitle').textContent = result.isNewRecord ? 'New top score' : 'Game over';
     document.getElementById('goSubtitle').textContent = subtitle;
     document.getElementById('goScore').textContent = Math.round(this.engine.score).toLocaleString();
     document.getElementById('goLevel').textContent =
       this.engine.mode === 'chain' ? this.engine.bestChain : this.engine.level;
-    document.querySelector('#goLevel + .go-stat-lbl').textContent =
-      this.engine.mode === 'chain' ? 'Best Chain' : 'Level';
+    document.getElementById('goLevelLabel').textContent =
+      this.engine.mode === 'chain' ? 'Best chain' : 'Level';
     document.getElementById('goBestCombo').textContent = `x${this.engine.bestCombo}`;
     document.getElementById('goGems').textContent = this.engine.gemsMatched.toLocaleString();
 

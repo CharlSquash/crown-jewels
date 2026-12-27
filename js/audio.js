@@ -1,10 +1,12 @@
 /**
- * Zero-dependency Web Audio synthesizer for Crown Jewels.
- * Produces warm crystalline gem pops, ascending combo chimes, explosions,
- * ambient relaxing harp/pad music, and optional speech announcer callouts.
+ * Island-inspired Web Audio engine for Crown Jewels.
+ * - Ascending crystalline marimba/kalimba gem pops & combo cascades
+ * - Gentle ambient lagoon wave bed + warm tropical plucked chords
+ * - Musical celebratory stingers for big combos (replaces harsh robotic TTS!)
+ * - Optional Voice Announcer that automatically picks the best natural/neural browser voice,
+ *   AND supports drop-in studio MP3 clips placed in `assets/voice/<slug>.mp3`.
  */
 
-// Lush Lydian-pentatonic frequencies (Hz) spanning 2+ octaves for euphoric cascades
 const CASCADE_SCALE = [
   523.25, // C5
   587.33, // D5
@@ -19,12 +21,28 @@ const CASCADE_SCALE = [
   1567.98, // G6
 ];
 
-// Gentle ambient chord progression (warm, cozy, never tiring)
+// Warm sunlit island chord progression (Cmaj9 -> Am9 -> Fmaj7 -> G6)
 const AMBIENT_CHORDS = [
-  [261.63, 329.63, 392.0, 493.88], // Cmaj7
-  [220.0, 261.63, 329.63, 392.0], // Am7
-  [174.61, 220.0, 261.63, 329.63], // Fmaj7
-  [196.0, 246.94, 293.66, 392.0], // G6
+  [261.63, 329.63, 392.0, 493.88, 587.33],
+  [220.0, 261.63, 329.63, 392.0, 493.88],
+  [174.61, 220.0, 261.63, 329.63, 392.0],
+  [196.0, 246.94, 293.66, 392.0, 493.88],
+];
+
+const PREFERRED_VOICE_PATTERNS = [
+  /neural/i,
+  /natural/i,
+  /online.*english/i,
+  /google.*uk.*female/i,
+  /google.*us.*english/i,
+  /samantha/i,
+  /karen/i,
+  /serena/i,
+  /daniel/i,
+  /moira/i,
+  /aria/i,
+  /libby/i,
+  /sonia/i,
 ];
 
 export class SoundEngine {
@@ -41,8 +59,32 @@ export class SoundEngine {
     this._musicTimer = null;
     this._chordIndex = 0;
     this._arpStep = 0;
-    this._padNodes = [];
     this._noiseBuffer = null;
+    this._waveNode = null;
+    this._waveGain = null;
+    this._cachedVoice = null;
+
+    if ('speechSynthesis' in window) {
+      this._pickBestVoice();
+      window.speechSynthesis.addEventListener?.('voiceschanged', () => this._pickBestVoice());
+    }
+  }
+
+  _pickBestVoice() {
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return;
+      for (const pattern of PREFERRED_VOICE_PATTERNS) {
+        const match = voices.find((v) => pattern.test(v.name) && /^en/i.test(v.lang));
+        if (match) {
+          this._cachedVoice = match;
+          return;
+        }
+      }
+      this._cachedVoice = voices.find((v) => /^en/i.test(v.lang)) || voices[0];
+    } catch {
+      this._cachedVoice = null;
+    }
   }
 
   configure({ sfxEnabled, musicEnabled, voiceEnabled }) {
@@ -52,7 +94,7 @@ export class SoundEngine {
       this._updateMusicState();
     }
     if (typeof voiceEnabled === 'boolean') this.voiceEnabled = voiceEnabled;
-    if (this.sfxGain) {
+    if (this.sfxGain && this.ctx) {
       this.sfxGain.gain.setTargetAtTime(this.sfxEnabled ? 0.72 : 0, this.ctx.currentTime, 0.04);
     }
   }
@@ -85,11 +127,15 @@ export class SoundEngine {
   }
 
   _createNoiseBuffer() {
-    const length = this.ctx.sampleRate * 0.6;
+    const length = this.ctx.sampleRate * 2.0;
     const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
+    // Soft pink-ish noise for natural ocean waves & warm flame bursts
+    let last = 0;
     for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      data[i] = last * 3.0;
     }
     this._noiseBuffer = buffer;
   }
@@ -98,13 +144,14 @@ export class SoundEngine {
     if (!this.ctx || !this.unlocked) return;
     const now = this.ctx.currentTime;
     if (this.musicEnabled) {
-      this.musicGain.gain.setTargetAtTime(0.18, now, 0.45);
+      this.musicGain.gain.setTargetAtTime(0.22, now, 0.6);
+      this._startOceanBed();
       if (!this._musicTimer) {
-        this._playAmbientStep();
-        this._musicTimer = setInterval(() => this._playAmbientStep(), 1350);
+        this._playIslandStep();
+        this._musicTimer = setInterval(() => this._playIslandStep(), 1250);
       }
     } else {
-      this.musicGain.gain.setTargetAtTime(0, now, 0.35);
+      this.musicGain.gain.setTargetAtTime(0, now, 0.4);
       if (this._musicTimer) {
         clearInterval(this._musicTimer);
         this._musicTimer = null;
@@ -112,14 +159,45 @@ export class SoundEngine {
     }
   }
 
-  _playAmbientStep() {
+  _startOceanBed() {
+    if (this._waveNode || !this._noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 360;
+
+    // Slow gentle swell mimicking lagoon surf
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 0.11; // ~9 second wave cycle
+    lfoGain.gain.value = 210;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.18;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain);
+    src.start();
+
+    this._waveNode = src;
+    this._waveGain = gain;
+  }
+
+  _playIslandStep() {
     if (!this.ctx || !this.musicEnabled || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const chord = AMBIENT_CHORDS[this._chordIndex];
 
-    // Warm pad swell every 4 steps
+    // Warm soft marimba/pad bed every 4 beats
     if (this._arpStep === 0) {
-      chord.forEach((freq, i) => {
+      chord.slice(0, 4).forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         const filter = this.ctx.createBiquadFilter();
@@ -127,35 +205,37 @@ export class SoundEngine {
         osc.frequency.setValueAtTime(freq * 0.5, now);
 
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(520, now);
+        filter.frequency.setValueAtTime(480, now);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.055, now + 1.4);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 5.8);
+        gain.gain.linearRampToValueAtTime(0.055, now + 1.2);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 5.2);
 
         osc.connect(filter);
         filter.connect(gain);
         gain.connect(this.musicGain);
         osc.start(now);
-        osc.stop(now + 6.0);
+        osc.stop(now + 5.4);
       });
     }
 
-    // Soft celesta/harp pluck
-    const note = chord[(this._arpStep + (this._chordIndex % 2)) % chord.length];
+    // Gentle kalimba / steel-pan pluck
+    const pickOrder = [0, 2, 4, 3];
+    const note = chord[pickOrder[this._arpStep] % chord.length];
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(note * (this._arpStep % 2 === 1 ? 2 : 1), now);
+    const octave = this._arpStep % 2 === 1 ? 2 : 1;
+    osc.frequency.setValueAtTime(note * octave, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.09, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.9);
+    gain.gain.linearRampToValueAtTime(0.085, now + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
 
     osc.connect(gain);
     gain.connect(this.musicGain);
     osc.start(now);
-    osc.stop(now + 2.0);
+    osc.stop(now + 1.5);
 
     this._arpStep = (this._arpStep + 1) % 4;
     if (this._arpStep === 0) {
@@ -173,9 +253,9 @@ export class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(680, now);
-    osc.frequency.exponentialRampToValueAtTime(980, now + 0.06);
-    gain.gain.setValueAtTime(0.14, now);
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(940, now + 0.055);
+    gain.gain.setValueAtTime(0.13, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -191,13 +271,13 @@ export class SoundEngine {
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.03, now + 0.08);
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.02, now + 0.075);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.18);
+    osc.stop(now + 0.2);
   }
 
   playSwap() {
@@ -206,9 +286,9 @@ export class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(320, now);
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.075);
-    gain.gain.setValueAtTime(0.1, now);
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(490, now + 0.075);
+    gain.gain.setValueAtTime(0.09, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -222,9 +302,9 @@ export class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(210, now);
-    osc.frequency.linearRampToValueAtTime(145, now + 0.14);
-    gain.gain.setValueAtTime(0.18, now);
+    osc.frequency.setValueAtTime(215, now);
+    osc.frequency.linearRampToValueAtTime(150, now + 0.14);
+    gain.gain.setValueAtTime(0.15, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -237,27 +317,25 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     const baseIdx = Math.min(Math.max(0, combo - 1), CASCADE_SCALE.length - 1);
     const root = CASCADE_SCALE[baseIdx];
-
-    // Sparkling triad chord for the match
     const ratios = count >= 5 ? [1, 1.25, 1.5, 2] : count >= 4 ? [1, 1.25, 1.5] : [1, 1.5];
+
     ratios.forEach((ratio, i) => {
       const start = now + i * 0.032;
       const osc = this.ctx.createOscillator();
       const harmonic = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
+      const hGain = this.ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(root * ratio, start);
       harmonic.type = 'triangle';
       harmonic.frequency.setValueAtTime(root * ratio * 2, start);
+      hGain.gain.value = 0.2;
 
-      const hGain = this.ctx.createGain();
-      hGain.gain.value = 0.22;
-
-      const vol = Math.min(0.24, 0.14 + combo * 0.015);
+      const vol = Math.min(0.24, 0.13 + combo * 0.015);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(vol, start + 0.014);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.34 + i * 0.06);
+      gain.gain.linearRampToValueAtTime(vol, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.36 + i * 0.06);
 
       osc.connect(gain);
       harmonic.connect(hGain);
@@ -266,37 +344,63 @@ export class SoundEngine {
 
       osc.start(start);
       harmonic.start(start);
-      osc.stop(start + 0.55);
-      harmonic.stop(start + 0.55);
+      osc.stop(start + 0.56);
+      harmonic.stop(start + 0.56);
+    });
+  }
+
+  /**
+   * Warm musical stinger for big combos (always sounds rich & arcade-grade on any TV).
+   */
+  playCelebration(tier = 1) {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const chords = [
+      [523.25, 659.25, 783.99], // C major shimmer
+      [587.33, 739.99, 880.0, 1174.66], // D major spark
+      [659.25, 830.61, 987.77, 1318.51], // E major glory
+    ];
+    const notes = chords[Math.min(tier, chords.length - 1)];
+    notes.forEach((f, i) => {
+      const start = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.16, start + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.65);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.68);
     });
   }
 
   playFlame() {
     if (!this._canPlay()) return;
     const now = this.ctx.currentTime;
-    // Deep boom
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.setValueAtTime(165, now);
     osc.frequency.exponentialRampToValueAtTime(38, now + 0.36);
-    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.setValueAtTime(0.4, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.42);
 
-    // Warm crackle burst
     if (this._noiseBuffer) {
       const noise = this.ctx.createBufferSource();
       noise.buffer = this._noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1500, now);
+      filter.frequency.setValueAtTime(1600, now);
       filter.frequency.exponentialRampToValueAtTime(220, now + 0.32);
       const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(0.28, now);
+      nGain.gain.setValueAtTime(0.42, now);
       nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
       noise.connect(filter);
       filter.connect(nGain);
@@ -321,7 +425,7 @@ export class SoundEngine {
     filter.frequency.setValueAtTime(1200, now);
     filter.Q.value = 1.4;
 
-    gain.gain.setValueAtTime(0.26, now);
+    gain.gain.setValueAtTime(0.24, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
     osc.connect(filter);
     filter.connect(gain);
@@ -371,20 +475,19 @@ export class SoundEngine {
   playLevelUp() {
     if (!this._canPlay()) return;
     const now = this.ctx.currentTime;
-    const fanfare = [523.25, 659.25, 783.99, 1046.5];
-    fanfare.forEach((f, i) => {
-      const start = now + i * 0.095;
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+      const start = now + i * 0.085;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f, start);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.24, start + 0.02);
+      gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.72);
       osc.connect(gain);
       gain.connect(this.sfxGain);
       osc.start(start);
-      osc.stop(start + 0.75);
+      osc.stop(start + 0.76);
     });
   }
 
@@ -397,7 +500,7 @@ export class SoundEngine {
       const gain = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, start);
-      gain.gain.setValueAtTime(0.2, start);
+      gain.gain.setValueAtTime(0.2, now);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
       osc.connect(gain);
       gain.connect(this.sfxGain);
@@ -439,17 +542,35 @@ export class SoundEngine {
     osc.stop(now + 0.08);
   }
 
+  /**
+   * Upgraded announcer:
+   * 1. Always plays a warm musical celebratory stinger when enabled.
+   * 2. If Voice is turned on, first tries a studio MP3 clip in `assets/voice/<slug>.mp3`.
+   * 3. Falls back gracefully to the best natural/neural browser voice available.
+   */
   speak(phrase) {
-    if (!this.voiceEnabled || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(phrase);
-      utter.rate = 0.96;
-      utter.pitch = 1.05;
-      utter.volume = 0.85;
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Gracefully ignore on browsers without working TTS
-    }
+    if (!phrase) return;
+    this.playCelebration(phrase.length > 10 ? 2 : 1);
+    if (!this.voiceEnabled) return;
+
+    const slug = phrase.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const audio = new Audio(`assets/voice/${slug}.mp3`);
+    audio.volume = 0.85;
+    audio.play().catch(() => {
+      // No studio MP3 present -> use best natural browser voice
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        if (!this._cachedVoice) this._pickBestVoice();
+        const utter = new SpeechSynthesisUtterance(phrase);
+        if (this._cachedVoice) utter.voice = this._cachedVoice;
+        utter.rate = 0.94;
+        utter.pitch = 1.02;
+        utter.volume = 0.8;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // Ignore if TTS unavailable
+      }
+    });
   }
 }

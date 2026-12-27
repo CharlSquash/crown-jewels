@@ -401,7 +401,7 @@ export class GameRenderer {
     ctx.restore();
 
     // Dark recessed board backing
-    ctx.fillStyle = this.theme.css['--board-bg'];
+    ctx.fillStyle = this.theme.css['--board-backing'] || 'rgba(9, 24, 34, 0.78)';
     ctx.beginPath();
     ctx.roundRect(this.boardX - 3, this.boardY - 3, this.boardSize + 6, this.boardSize + 6, 12);
     ctx.fill();
@@ -933,7 +933,8 @@ export class GameRenderer {
   }
 
   /**
-   * Renders the full-viewport living theme backdrop onto a separate background canvas.
+   * Renders delicate ambient atmospheric motes/stars transparently over the
+   * full-bleed Mauritius island painting background layer.
    */
   renderBackground(bgCanvas, dt) {
     this._bgTime = (this._bgTime || 0) + dt;
@@ -946,29 +947,9 @@ export class GameRenderer {
       bgCanvas.height = Math.round(h * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
 
     const t = this.theme.canvas;
-    const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, t.bgTop);
-    grad.addColorStop(0.52, t.bgMid);
-    grad.addColorStop(1, t.bgBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Warm atmospheric glow pools
-    const g1 = ctx.createRadialGradient(w * 0.22, h * 0.28, 20, w * 0.22, h * 0.28, w * 0.5);
-    g1.addColorStop(0, t.glowColor);
-    g1.addColorStop(1, 'transparent');
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, w, h);
-
-    const g2 = ctx.createRadialGradient(w * 0.82, h * 0.72, 20, w * 0.82, h * 0.72, w * 0.5);
-    g2.addColorStop(0, t.glowSecondary);
-    g2.addColorStop(1, 'transparent');
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, w, h);
-
-    // Animated ambient particles
     this.ambient.forEach((p) => {
       p.x += p.speedX * dt;
       p.y += p.speedY * dt;
@@ -979,16 +960,16 @@ export class GameRenderer {
       if (p.x < -0.05) p.x = 1.05;
       if (p.x > 1.05) p.x = -0.05;
 
-      const twinkle = 0.55 + Math.sin(this._bgTime * 1.4 + p.phase) * 0.45;
+      const twinkle = 0.45 + Math.sin(this._bgTime * 1.3 + p.phase) * 0.45;
       ctx.save();
-      ctx.globalAlpha = twinkle;
+      ctx.globalAlpha = twinkle * 0.72;
       ctx.fillStyle = t.particleColors[p.colorIdx] || '#ffffff';
       const radius =
         this.theme.ambientType === 'stars'
-          ? Math.max(1.2, p.r * 0.16)
-          : this.theme.ambientType === 'pollen'
-          ? Math.max(2.5, p.r * 0.35)
-          : p.r * 1.25;
+          ? Math.max(1.1, p.r * 0.14)
+          : this.theme.ambientType === 'caustics'
+          ? Math.max(2.0, p.r * 0.45)
+          : Math.max(2.0, p.r * 0.36);
       ctx.beginPath();
       ctx.arc(p.x * w, p.y * h, radius, 0, Math.PI * 2);
       ctx.fill();
